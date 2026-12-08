@@ -1,0 +1,70 @@
+{
+  "artifact": "Rev 3.6a frozen data manifest (full-length md5)",
+  "date": "2026-07-28",
+  "commit_at_generation": "6553ab80aa53364160cb166145c0f16b35c4b987",
+  "purpose": "Canonical full-md5 manifest + SINGLE SOURCE OF TRUTH for the session-start expected constants md5. To be folded into Phase 0.2 resolved_config.json (emitted every launch; fail-closed on mismatch).",
+  "files": {
+    "log_returns.parquet": {
+      "md5": "b7a7a16d993a0ed89e8ea1dc20f956bf",
+      "prior_prefix": "b7a7a16",
+      "prefix_match": true,
+      "hashing": "raw"
+    },
+    "availability_mask.parquet": {
+      "md5": "a78d32f3536853f5314747ee41f4dfa3",
+      "prior_prefix": "a78d32f",
+      "prefix_match": true,
+      "hashing": "raw"
+    },
+    "regime_labels_daily_slv1.csv": {
+      "md5": "440f70ac4d72b3b7560bef815e9a66ef",
+      "prior_prefix": "0ddea64",
+      "prefix_match": true,
+      "prev_md5": "0ddea649b76a7d542d3499c5c5805d04",
+      "hashing": "lf_normalized"
+    },
+    "forecast_daily_slv1.csv": {
+      "md5": "46ba691b82b3392db96793214142a8b1",
+      "prior_prefix": "c9add3e",
+      "prefix_match": true,
+      "prev_md5": "c9add3e743eebc35c56fde6c50de0601",
+      "hashing": "lf_normalized"
+    },
+    "macro_features_daily_fred.csv": {
+      "md5": "22296e9176faa72a0a50c8d18a052820",
+      "prior_prefix": "34f9353",
+      "prefix_match": true,
+      "prev_md5": "34f9353504b1ab83474bd2cf6ecf02a0",
+      "hashing": "lf_normalized"
+    },
+    "config/config.yaml": {
+      "md5": "8ca55afd9df3ce76452bc7d1ff9744eb",
+      "prior_prefix": "8ca55af",
+      "prefix_match": true,
+      "prev_md5": "f43d9f4d60abe49ca34c8e6736c6456a",
+      "note": "INTENDED WO-3 change (Rev 3.6): sleeve_leverage_max 2.0 -> 1.0 (the SLEEVE arm cap; global leverage_max unchanged at 3.0). Manifest refreshed with before/after md5 per the standing rule (a semantic change is logged, not silently absorbed). LF-normalized md5 f43d9f4d (prev, cap-2) -> 8ca55afd (cap-1); raw md5 015c8b79 -> 474afeed.",
+      "hashing": "lf_normalized"
+    },
+    "outputs/regime_primary_daily_slv1.csv": {
+      "md5": "7825ce0ac0776d13c9440d0f742a1b78",
+      "prior_baseline": null,
+      "note": "RECORDING GAP filled 2026-07-27 (no prior baseline, run-log row 40)",
+      "prev_md5": "d5a862e4b6d137fe167492a71ce8d9c6",
+      "hashing": "lf_normalized"
+    },
+    "config/eval_frozen_constants_rev36a.json": {
+      "md5": "56f0724794d92fc43caf203c135ef6a0",
+      "constants_only_md5": "a40d4b4ed94464b19eda16a83ba433c0",
+      "md5_chain": [
+        "af4ce872474b47b7e4923c3554a12e5e (Rev3.6a R12)",
+        "4312b93ee7a410af4206702587b83031 (R13/R15)",
+        "0c7c0fc97849bbfa35d264f4f3600e53 (M3b table + constants_only + condition-4; CURRENT authoritative)"
+      ],
+      "note": "AUTHORITATIVE expected md5 for the session-start check. Freeze CLOSED per D_FREEZE condition 4 -- further re-freeze requires operator sign-off logged as a deviation.",
+      "prev_md5": "0c7c0fc97849bbfa35d264f4f3600e53",
+      "hashing": "lf_normalized",
+      "full_file_md5_raw": "0c7c0fc97849bbfa35d264f4f3600e53"
+    }
+  },
+  "hashing_scheme": "TEXT files LF-normalized (autocrlf-immune, provenance.manifest_md5); binary raw. .gitattributes pins eol=lf."
+}

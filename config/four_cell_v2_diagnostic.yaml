@@ -1,0 +1,76 @@
+schema: four_cell_v2_diagnostic/v1
+namespace: four_cell_v2/diagnostics
+status: development_only_not_production_frozen
+
+governance:
+  train_start: "1991-01-01"
+  train_end: "2013-12-31"
+  validation_start: "2014-01-01"
+  validation_end: "2018-12-31"
+  hard_max_date: "2018-12-31"
+  selection_panel: vw
+  prohibited_selection_panels: [ew]
+  permit_test_or_confirmatory_returns: false
+  production_sweep_enabled: false
+
+paths:
+  data_config: config/four_cell_v2_data.yaml
+  macro_raw: data/raw/fred/four_cell_v2
+  artifact_root: artifacts/four_cell_v2/diagnostics
+  output_root: outputs/four_cell_v2/diagnostics
+
+macro:
+  retrieved_at_utc: "2026-08-30T16:39:00Z"
+  availability_lag_trading_days: 1
+  sources:
+    VIXCLS:
+      official_url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=VIXCLS
+      units: index_close
+      file: VIXCLS.csv
+      sha256: 661619faa1a4cc4d62fe2c7e9a2a0172ae6a6f211402088547e60428cb837d6d
+    BAA10Y:
+      official_url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAA10Y
+      units: percent
+      file: BAA10Y.csv
+      sha256: 4bf89a99c82f28d99ec25a34d636ad5a260bf0446d6d20d5a1bf3d765fcbd0d3
+    T10Y2Y:
+      official_url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10Y2Y
+      units: percent
+      file: T10Y2Y.csv
+      sha256: 80d1bf6a2fb6ed3ded02f597d53c094f2ab9df587e6d4c632bbdae5dd8ed546b
+
+stage1:
+  underlying_series: [ff_market, industry_book]
+  detector_frequencies: [daily, weekly]
+  states: 3
+  features: [log_rv_short, log_rv_medium, rv_ratio, downside_share, avg_corr_63, pc1_share_63]
+  transition_covariates: [log_vix_lag1, baa10y_lag1, t10y2y_lag1]
+  winsor_quantiles: [0.01, 0.99]
+  restarts: [11, 23, 37]
+  max_em_iterations: 30
+  beta_l2: 1.0
+  high_vol_training_quantile: 0.80
+  horizons:
+    daily: [5, 10]
+    weekly: [1, 2]
+
+portfolio:
+  action_frequencies: [weekly, biweekly]
+  global_biweekly_anchor: "1991-01-07"
+  transaction_cost_rate: 0.001
+  exposure_bounds: [0.0, 1.0]
+  annual_volatility_target: 0.10
+  risk_aversion_gamma: 5.0
+  hidden_sizes: [128, 128]
+  replay: uniform
+  diagnostic_seeds: [1, 2, 3]
+
+diagnostic_run_policy:
+  stage1_allowed: true
+  infrastructure_tests_allowed: true
+  rl_training_requires_research_lead_review: true
+  requested_feature_screen_cap: 50000
+  requested_budget_caps: [100000, 200000, 300000]
+  requested_cadence_cap: 100000
+  full_ten_seed_run: false
+

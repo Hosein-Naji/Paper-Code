@@ -1,0 +1,31 @@
+{
+  "schema": "c0_c1_validation/v1",
+  "experiment_id": "c0_c1_selection_2014_2018",
+  "train_start": "1991-01-01",
+  "train_end": "2013-12-31",
+  "validation_start": "2014-01-01",
+  "validation_end": "2018-12-31",
+  "hard_max_date": "2018-12-31",
+  "target_volatility": 0.10,
+  "transaction_cost_rate": 0.001,
+  "rolling_lookback_days": 252,
+  "regime_covariance_blend": 0.50,
+  "risky_weight_cap": 0.20,
+  "mean_shrinkage_to_cross_section": 0.90,
+  "mean_variance_risk_aversion": 10.0,
+  "mean_variance_l2_penalty": 0.02,
+  "weight_shrinkage_to_1n": 0.50,
+  "bootstrap_draws": 5000,
+  "bootstrap_mean_block_days": 21,
+  "bootstrap_seed": 20260902,
+  "candidate_order": [
+    "reference_static_capped_gmv",
+    "rolling_lw_gmv",
+    "inverse_volatility",
+    "equal_weight_exposure_timing",
+    "equal_risk_contribution",
+    "regime_conditioned_minimum_variance",
+    "robust_half_1n_half_gmv",
+    "regularized_regime_mean_variance"
+  ]
+}

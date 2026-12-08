@@ -1,0 +1,260 @@
+schema: four_cell_v2_production_freeze/v1
+status: production_frozen_evaluation_sealed
+amendment: finite_horizon_clean_conventional_replay105k_entropy_stability_gpu2
+frozen_at_local: "2026-08-31"
+supersedes_freeze_sha256: 8c276142e8aa95139f881c5e4a9a57a90757e5db26ec97369e691cbc4ce1a4b4
+
+governance:
+  train_start: "1991-01-01"
+  train_end: "2013-12-31"
+  validation_start: "2014-01-01"
+  validation_end: "2018-12-31"
+  hard_max_return_date: "2018-12-31"
+  evaluation_start: "2019-01-01"
+  evaluation_end: "2025-12-31"
+  evaluation_status: sealed_unopened
+  permit_evaluation_returns: false
+  permitted_partitions: [train, validation]
+  parquet_access: date_predicate_pushdown_before_materialization
+  checkpoint_selection_partition: validation
+  superseded_run_output: outputs/four_cell_v2/production_gen3
+  superseded_run_resume_allowed: false
+  failed_amended_run_output: outputs/four_cell_v2/production_gen3_amended
+  failed_amended_run_resume_allowed: false
+
+design:
+  cells: [R0, R1]
+  matched_seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  conventional_cells_trained_by_launcher: false
+  total_planned_runs: 20
+  pairing: same_seed_across_R0_R1
+
+observation:
+  dimension: 36
+  action_dimension: 13
+  base_dimensions_one_based: [1, 30]
+  treatment_dimensions_one_based: [31, 36]
+  base_byte_identical: true
+  R0_treatment_exact_zeros: true
+  R1_treatment: T3
+  market_channel_order:
+    [NoDur_vol21, Durbl_vol21, Manuf_vol21, Enrgy_vol21, Chems_vol21, BusEq_vol21,
+     Telcm_vol21, Utils_vol21, Shops_vol21, Hlth_vol21, Money_vol21, Other_vol21,
+     market_vol21, market_vol63, avg_corr_63, pc1_share_63, market_drawdown]
+  previous_action_channel_order:
+    [prev_weight_NoDur, prev_weight_Durbl, prev_weight_Manuf, prev_weight_Enrgy,
+     prev_weight_Chems, prev_weight_BusEq, prev_weight_Telcm, prev_weight_Utils,
+     prev_weight_Shops, prev_weight_Hlth, prev_weight_Money, prev_weight_Other,
+     prev_exposure]
+  treatment_channel_order:
+    [p_current_low, p_current_intermediate, p_current_high,
+     p_h8_low, p_h8_intermediate, p_h8_high]
+
+stage1:
+  underlying: ff_market
+  frequency: weekly
+  states: 3
+  emissions: [log_rv_short, log_rv_medium, rv_ratio, downside_share, avg_corr_63, pc1_share_63]
+  transition_covariates: [log_vix_lag1, baa10y_lag1, t10y2y_lag1]
+  macro_in_emissions: false
+  calibration: none
+  treatment_horizon: 8
+  conventional_horizon: 1
+  winsor_quantiles: [0.01, 0.99]
+  restarts: [11, 23, 37]
+  max_em_iterations: 30
+  beta_l2: 1.0
+  frozen_best_seed: 23
+  frozen_training_log_likelihood: -8002.632923624364
+
+portfolio:
+  sleeves: [NoDur, Durbl, Manuf, Enrgy, Chems, BusEq, Telcm, Utils, Shops, Hlth, Money, Other]
+  long_only: true
+  risky_weights_sum: 1.0
+  exposure_bounds: [0.0, 1.0]
+  cash_return: daily_risk_free_return
+  transaction_cost_rate: 0.001
+  transaction_cost_timing: once_on_first_day_of_each_weekly_interval
+  reward: sum_daily_log1p_net_minus_half_risk_aversion_times_net_squared
+  risk_aversion: 5.0
+  episode_decisions: 52
+  terminal_transition: 52
+  terminal_semantics: algorithmic_end_of_finite_optimization_horizon
+  terminal_target: observed_reward_exactly_no_Q_or_entropy_bootstrap
+  ordinary_transition_target: reward_plus_gamma_times_soft_target_value
+  ordinary_truncations_expected: 0
+  truncation_reserved_for: genuine_external_interruption_not_optimization_horizon
+  terminal_is_not: bankruptcy_liquidation_or_market_terminal
+
+conventional:
+  only_differing_input: probability_vector
+  shared_risky_weights: true
+  shared_state_variances: true
+  risky_weight_fit: training_only_static_LedoitWolf_covariance_long_only_GMV
+  risky_weight_cap: 0.20
+  risky_weights:
+    [0.19999999999999996, 0.0, 0.0, 0.006343756776610242, 0.2,
+     5.0382979802584956e-17, 0.04194783160316501, 0.2, 0.1517084116202246,
+     0.2, 3.3812743271420424e-17, 3.579982405122623e-17]
+  state_variances: [0.011963678738151129, 0.015720392565492253, 0.046761985519359964]
+  state_sample_counts: [1814, 2594, 1323]
+  frozen_probability: [0.3158741457458234, 0.45207269812705003, 0.23205315612712657]
+  exposure_formula: clip_0_1_0.10_div_sqrt_sum_probability_times_state_variance
+  C0:
+    id: clean_frozen_mean_p_h1
+    probability: training_mean_causal_p_h1_on_weekly_signal_dates
+    frozen_exposure: 0.678265556895789
+  C1:
+    id: clean_causal_time_varying_p_h1
+    probability: causal_p_h1_t_on_weekly_signal_dates
+  frozen_probability_C1_reproduces_C0_exposures_and_returns_byte_exactly: true
+  corrected_validation_metrics_status: documentation_only_no_further_selection
+
+behavior_cloning:
+  teacher_conventional_id: corrected_C0
+  teacher_kind: clean_c0
+  path: outputs/four_cell_v2/stage2/shared_teacher.pt
+  metrics_path: outputs/four_cell_v2/stage2/shared_teacher_metric.json
+  smoke: false
+  shared_between: [R0, R1]
+  training_samples: 1187
+  fit_samples: 973
+  tail_samples: 214
+  best_epoch: 799
+  tail_mse: 0.0012746541760861874
+  weight_floor: 0.001
+  exposure_epsilon: 0.0001
+  treatment_input_weights_zero: true
+  step0_action_parity: true
+  deterministic_fidelity:
+    mean_absolute_exposure_error: 0.0020509124906021576
+    maximum_absolute_exposure_error: 0.02698533257251634
+    mean_sleeve_weight_L1_error: 0.01454768363865299
+    actor_mean_effective_assets: 5.468684871072128
+    exact_mean_effective_assets: 5.410807263410627
+    validation_log_wealth_difference_actor_minus_exact: -0.0012542276689787024
+
+rl:
+  obs_dim: 36
+  sleeves: 12
+  hidden: [128, 128]
+  gamma: 1.0
+  tau: 0.005
+  actor_lr: 0.0003
+  critic_lr: 0.0003
+  alpha_lr: 0.00003
+  alpha_mode: auto
+  init_alpha: 0.001
+  target_entropy: -20.0
+  uniform_entropy_upper_bound: -17.502307845873887
+  actor_family_constructive_entropy: -18.573486
+  alr_latent_correlation: 0.5
+  alpha_min: 1.0e-8
+  alpha_max: 1.0
+  batch_size: 256
+  replay_capacity: 105000
+  maximum_transitions_generated: 104999
+  replay_wrap_at_maximum_budget: false
+  replay_sampling: uniform
+  learning_starts: 5000
+  pre_learning_policy: stochastic_BC_initialized_actor
+  updates_per_env_step: 1
+  critic_target_gamma: 1.0
+
+training:
+  max_gradient_steps: 100000
+  validation_interval: 10000
+  early_stop_armed_at: 60000
+  patience: 3
+  validation_selection_metric: total_net_log_wealth
+  restore_best_checkpoint: true
+  atomic_checkpoints: true
+  safe_resume: true
+  parallel_workers: 2
+  deterministic_algorithms: true
+  parallel_execution: separate_processes_separate_RNG_replay_optimizer_environment_CUDA_state
+  parallel_probe_speedup: 1.92
+  parallel_probe_actor_hashes_byte_identical_to_serial: true
+  device_policy: cuda_if_available_else_cpu
+  fail_on_nonfinite: true
+  fail_on_alpha_clamp: true
+  severe_action_collapse_thresholds:
+    exposure_saturation_fraction_greater_than: 0.95
+    minimum_effective_assets_less_than: 1.25
+
+inference:
+  protocol_path: config/four_cell_v2_confirmatory_protocol.yaml
+  endpoint: annualized_mean_daily_net_log_return_difference
+  annualization: 252
+  primary_family: [H1, H2, H3]
+  H1_contrast: R0_minus_C0
+  H2_contrast: R1_minus_R0
+  H3_contrast: R1_minus_C1
+  sidedness: two_sided
+  correction: Holm_step_down
+  familywise_alpha: 0.05
+  H2_superiority_requires_positive_estimate: true
+  H2_superiority_requires_bonferroni_simultaneous_interval_level: 0.9833333333333333
+  H2_superiority_requires_interval_entirely_above_zero: true
+  H1_H3_equivalence_or_noninferiority_claims_allowed: false
+  H1_H3_null_may_be_called_parity: false
+  H4_role: prespecified_secondary_descriptive
+  H4_co_primary: false
+  H4_representation_mismatch: R1_current_plus_h8_vs_C1_causal_h1
+  bootstrap: shared_matched_seed_and_stationary_time
+  bootstrap_draws: 10000
+  stationary_mean_block_trading_days: 21
+
+paths:
+  production_launcher: scripts/run_four_cell_v2_production.py
+  validator: scripts/validate_four_cell_v2_freeze.py
+  production_output_root: outputs/four_cell_v2/production_gen3_entropy_amended
+  superseded_output_root: outputs/four_cell_v2/production_gen3_amended
+  checkpoint_name: latest_checkpoint.pt
+  selected_actor_name: best_actor.pt
+  per_run_metric_name: metric.json
+  per_run_resolved_config_name: resolved_config.json
+
+declared_raw_source_archive_sha256:
+  industries_daily: 0f651b0c3eaedb7e13b4997ab6e7ac6f3405160f5049ffada7fc12a3534fb231
+  factors_daily: 39f9ae1d0e9f575024bc23145980ac270cea508fb67e592578b3f4d65f36d006
+
+hashes:
+  development_panel_signature: 45309f2eb0d687d2119e23a777a7282df008b5030dde86f6ec91c673871b3e70
+  files:
+    "config/four_cell_v2_diagnostic.yaml": 36cf79c4d6c93bb21cd8fb3ef8d20f51131aa0726e47d92f76cd57a555e6935e
+    "config/four_cell_v2_data.yaml": a09c9c26c54371330d86d34323cf6575b65e0550aa2f86fc52b096c70229a294
+    "config/four_cell_v2_confirmatory_protocol.yaml": c41969a2e253ea25f94d24360d53e760e2ad87d920ab8c28793bb7238e11ccc0
+    "artifacts/four_cell_v2/data/data_manifest_v1.json": 4c63792469438385072f34166468e2a732e9d559200b2e44eb66a871476f4037
+    "artifacts/four_cell_v2/stage2/treatment_h8.parquet": e7e28157f1d7c19df61ee2815bcef524b0f74cb306fc15706272b89135a7f108
+    "artifacts/four_cell_v2/stage2/conventional_h1.parquet": 60d2a290f1af90a35b022a21b61e5bc192160cb683c2f623c1ecc049184b2221
+    "artifacts/four_cell_v2/stage2/treatment_h8_meta.json": 7ac69c52bc8d04efcfd2d63493b993ea7cd2e94920fd48780e75db606dd8b782
+    "outputs/four_cell_v2/stage2/shared_teacher.pt": c2297ad995e321b29ce39da22c4a9e54c487a9d248595f3d4c3a2caf9a205b25
+    "outputs/four_cell_v2/stage2/shared_teacher_metric.json": 1240238a28d301053ef888f88fc1750b9f34948b5f843938931cf87a82c9028e
+    "outputs/four_cell_v2/stage2/corrected_conventional_validation.json": d54d0c9e16d0d076e197c50498075fe547c991f5a89d65754b35c4785e7eb2c5
+    "outputs/four_cell_v2/stage2/smoke_results.json": 7de29130900b4bf4d61eacd5dc8c41a85376c153ec74e71df09e3ee280af4029
+    "ROUND_C_smoke_results.md": 3e4bf762ee96b2a9153019f2b0486d06ae55baa1651fc590c2f70eb107b7a02b
+    "ROUND_C_AMENDED_CONVENTIONAL_RESULTS.md": bbbfbbf9c9bd31769def8ca7b60e7ed9e94d6302d9c0eb23cbeb478a6dce68f9
+    "GPU_CONCURRENCY_PROBE.md": 1402bfacbc5e2abc13b122b0e7315fc312faa1347a35150309d5236bd8d515b9
+    "data/raw/fred/four_cell_v2/VIXCLS.csv": 661619faa1a4cc4d62fe2c7e9a2a0172ae6a6f211402088547e60428cb837d6d
+    "data/raw/fred/four_cell_v2/BAA10Y.csv": 4bf89a99c82f28d99ec25a34d636ad5a260bf0446d6d20d5a1bf3d765fcbd0d3
+    "data/raw/fred/four_cell_v2/T10Y2Y.csv": 80d1bf6a2fb6ed3ded02f597d53c094f2ab9df587e6d4c632bbdae5dd8ed546b
+    "src/four_cell_v2_data.py": a6a173bc465d7c3bfbba265a932637335e3f21cf9430d33db67b1645eb32f19a
+    "src/four_cell_v2_diagnostic.py": 98cb9445f9f5e0fb6893e3c63b5b00c8e92f8702e8cc9aa86d1fb0429676149f
+    "src/regime_engines.py": 8c9e30130196e9d722af08bf408a8e58bcc7712e83a0aff27c8e0f6fe595eb7e
+    "src/four_cell_v2_confirmatory_inference.py": 036a75cacc919c66bdfd6fd11f931723205f4bb10266880dac764c5353add986
+    "src/rl/four_cell_v2_actor.py": 4b223b51147a1ffbca959696ca23dfd2a71b648ff5c9e309700b2d12ebcc457e
+    "src/rl/four_cell_v2_env.py": 11182b2972b07c87f1485db5f473f1558b10b4697974ca246927e44d7f82bd39
+    "src/rl/four_cell_v2_panel.py": 41c7d3b1328e5eed34fac61fc9ce51910594fe0b46d1c39ca4156bd6980b0391
+    "src/rl/four_cell_v2_conventional.py": e29a96523afe3723187455e35a94aa41b16acb74380b3069901dd82943c10bc6
+    "src/rl/four_cell_v2_bc.py": c18011cd55b86bbb526f5389245c7c7a4f696f4aa4deae848b71e012f9c534c4
+    "src/rl/four_cell_v2_sac.py": 631b8f8155a1b1fa893a2a108b671844e89888de9d55774747460941d05f08a2
+    "src/rl/four_cell_v2_freeze.py": ad30beda407a5066e913de8a39b45d332197f85058c79fc0cdb778253da58e8a
+    "scripts/run_four_cell_v2_stage2.py": c3c2e0f71d3a8985a940526f6c35a11fdd374a612bc42cfede61b17d2a6502b5
+    "scripts/test_four_cell_v2_stage2.py": 5830fcc766317d1ca205d053df19cfc532fe719d6316e42161f076e41fce19de
+    "scripts/run_four_cell_v2_production.py": ed6b1474a0e06f362f5dbccc591626af4bd41f54edd77a8873c5c104ff971b45
+    "scripts/validate_four_cell_v2_freeze.py": 3a423446ecc2887eac1e7e12f826c6d4ffe0a42b5cc2bbcc9515925e1405a8a3
+    "scripts/test_four_cell_v2_production.py": 4d8c81164fb83b11d74a7b9f9d8487d8c7efdf0f876c340bf46da3ac8989f9d9
+    "scripts/test_four_cell_v2_confirmatory.py": 75a331044eb67820ecda841113ddb28ed942a1f8b47b41167c57f12445d18fda
+    "scripts/recompute_four_cell_v2_conventional.py": f4c31bd091d074f46309cff4a2bf108d5400e9ddf51c41b913305b251ca46bec
+    "scripts/probe_four_cell_v2_gpu_worker.py": d2d2cc1c564b0c04a3dd0cee933ee32c529a3785c3c88093bb178ce30005577e

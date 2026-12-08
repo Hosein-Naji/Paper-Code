@@ -1,0 +1,135 @@
+protocol_id: four_cell_confirmatory_v2
+protocol_status: post_validation_pre_holdout_frozen
+amendment_date: 2026-08-30
+timing_statement: >-
+  Frozen after review of the 2018-2020 validation results and before opening or evaluating
+  the 2026-H1 confirmatory holdout.
+
+historical_training_freeze:
+  path: config/four_cell_freeze.yaml
+  mutable: false
+
+hypotheses:
+  H1:
+    contrast: R0_minus_C0
+    definition: logret(R0_seed,t) - logret(C0,t)
+    question: Does RL add value without explicit regime information?
+  H2:
+    contrast: R1_minus_R0
+    definition: logret(R1_seed,t) - logret(R0_seed,t)
+    question: Does explicit regime information add value inside RL?
+  H3:
+    contrast: R1_minus_C1
+    definition: logret(R1_seed,t) - logret(C1,t)
+    question: Does regime-aware RL outperform the regime-aware conventional allocator?
+  H4:
+    contrast: difference_in_differences
+    definition: (logret(R1_seed,t) - logret(R0_seed,t)) - (logret(C1,t) - logret(C0,t))
+    question: Is the marginal value of regime information greater in RL than conventionally?
+    positive_interpretation: The incremental regime-information effect is greater for RL.
+
+primary_endpoint:
+  name: annualized_mean_daily_net_log_return_difference
+  annualization: 252
+  formula_pairwise: 252 * mean(log1p(return_A) - log1p(return_B))
+  formula_H4: >-
+    252 * mean((log1p(R1_seed) - log1p(R0_seed))
+    - (log1p(C1) - log1p(C0)))
+
+secondary_metrics:
+  - Sharpe
+  - Sortino
+  - CAGR
+  - volatility
+  - maximum_drawdown
+  - CVaR_5pct
+  - Calmar
+  - exposure
+  - turnover
+  - transaction_costs
+  - financing
+  - forced_sale_costs
+
+multiplicity:
+  family: [H1, H2, H3, H4]
+  sidedness: two_sided
+  familywise_alpha: 0.05
+  method: Holm_step_down
+  simultaneous_interval_method: Bonferroni
+  simultaneous_interval_level: 0.9875
+
+bootstrap:
+  implementation_version: shared_market_time_v2
+  draws: 10000
+  rng_seed: 20260830
+  seed_resampling: matched_optimizer_seed_indices_with_replacement
+  time_resampling: stationary_circular_blocks
+  expected_block_length_trading_days: 21
+  common_seed_indices_across_hypotheses: true
+  common_time_path_across_seeds_policies_hypotheses: true
+  pvalue_null: centered
+  pvalue_correction: plus_one
+  confidence_interval: percentile
+  unadjusted_interval_level: 0.95
+  batch_size: 250
+
+superiority_rule:
+  requires_positive_point_estimate: true
+  requires_holm_adjusted_p_below: 0.05
+  requires_simultaneous_interval_above_zero: true
+  disagreement_rule: use_more_conservative_conclusion
+  equivalence_or_noninferiority_allowed: false
+
+dates:
+  validation:
+    start: 2018-01-01
+    end: 2020-12-31
+    role: checkpoint_selection_influenced_development_only
+  confirmatory:
+    start: 2026-01-01
+    end: 2026-06-30
+    role: single_untouched_confirmatory_holdout
+
+cells: [C0, C1, R0, R1]
+matched_seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+selected_checkpoints:
+  R0:
+    1: outputs/four_cell/sweep/R0_seed1/best.pt
+    2: outputs/four_cell/sweep/R0_seed2/best.pt
+    3: outputs/four_cell/sweep/R0_seed3/best.pt
+    4: outputs/four_cell/sweep/R0_seed4/best.pt
+    5: outputs/four_cell/sweep/R0_seed5/best.pt
+    6: outputs/four_cell/sweep/R0_seed6/best.pt
+    7: outputs/four_cell/sweep/R0_seed7/best.pt
+    8: outputs/four_cell/sweep/R0_seed8/best.pt
+    9: outputs/four_cell/sweep/R0_seed9/best.pt
+    10: outputs/four_cell/sweep/R0_seed10/best.pt
+  R1:
+    1: outputs/four_cell/sweep/R1_seed1/best.pt
+    2: outputs/four_cell/sweep/R1_seed2/best.pt
+    3: outputs/four_cell/sweep/R1_seed3/best.pt
+    4: outputs/four_cell/sweep/R1_seed4/best.pt
+    5: outputs/four_cell/sweep/R1_seed5/best.pt
+    6: outputs/four_cell/sweep/R1_seed6/best.pt
+    7: outputs/four_cell/sweep/R1_seed7/best.pt
+    8: outputs/four_cell/sweep/R1_seed8/best.pt
+    9: outputs/four_cell/sweep/R1_seed9/best.pt
+    10: outputs/four_cell/sweep/R1_seed10/best.pt
+
+prohibitions:
+  seed_exclusion: true
+  checkpoint_replacement: true
+  retraining: true
+  tuning: true
+  endpoint_switching: true
+  subperiod_selection: true
+  policy_modification: true
+  exploratory_evaluation_before_confirmatory: true
+
+confirmatory_gate:
+  command_acknowledgement_required: true
+  required_flag: --confirm-holdout
+  complete_integrity_gate_required: true
+  protocol_manifest_verification_required: true
+  holdout_status_at_freeze: unopened

@@ -1,0 +1,72 @@
+schema: regime_rl_screening/v1
+status: conventional_executable_rl_prepared_not_executed
+
+governance:
+  train_start: "1991-01-01"
+  train_end: "2013-12-31"
+  validation_start: "2014-01-01"
+  validation_end: "2018-12-31"
+  hard_max_date: "2018-12-31"
+  prohibit_post_2018_returns: true
+  allow_smoothed_probabilities: false
+
+sources:
+  prior_bakeoff: outputs/regime_allocator_bakeoff
+  canonical_rl_freeze: config/four_cell_v2_freeze.yaml
+  vustx_returns: artifacts/regime_allocator_bakeoff/vustx_daily.parquet
+
+engines:
+  E1_gaussian_hmm: {}
+  E2_student_t_hmm: {}
+  E3_gaussian_tvtp_hmm: {ridge: 1.0}
+
+stage1_diagnostics:
+  meaningful_brier_improvement: 0.001
+
+training:
+  folds:
+    - {fit_end: "1998-12-31", assess_start: "1999-01-01", assess_end: "2003-12-31"}
+    - {fit_end: "2003-12-31", assess_start: "2004-01-01", assess_end: "2008-12-31"}
+    - {fit_end: "2008-12-31", assess_start: "2009-01-01", assess_end: "2013-12-31"}
+  tuning_assessment_stride_weeks: 13
+
+portfolio:
+  transaction_cost_rate: 0.001
+  industry_cap: 0.20
+  bond_cap: 1.0
+  mean_shrinkage_grid: [0.90, 0.97]
+  risk_aversion_grid: [5.0, 10.0]
+  quadratic_turnover_grid: [0.0, 0.001, 0.005]
+  horizons: [1, 4]
+  active_min_average_risky_exposure: 0.05
+  p2_threshold_grid: [0.40, 0.50, 0.60, 0.70]
+  tilt_grid: [0.10, 0.20]
+  anchors: ["60_40", "static_ub_gmv"]
+
+bootstrap:
+  draws: 5000
+  mean_block_days: 21
+  seed: 20260904
+
+rl:
+  execution_status: forbidden_during_preparation
+  configurations: [RL_U0_BASE, RL_UB_BASE, RL_UB_E1, RL_UB_E2, RL_UB_E3]
+  seeds: [11, 23, 47]
+  expected_runs: 15
+  regime_semantic: H1_belief_implied_annualized_market_variance
+  ub_regime_slot: 1
+  ub_base_regime_value: 0.0
+  checkpoint_selection: training_only_tail
+  training_tail_weeks: 261
+  output_root: outputs/regime_rl_screening/rl
+  parallel_workers: 2
+  screening_gate:
+    maximum_drawdown_material_deterioration: 0.01
+    daily_cvar_material_deterioration: 0.001
+    higher_equity_exposure_threshold: 0.05
+
+outputs:
+  root: outputs/regime_rl_screening
+  conventional: outputs/regime_rl_screening/conventional
+  rl: outputs/regime_rl_screening/rl
+  report: docs/regime_rl_screening_preparation_report.md

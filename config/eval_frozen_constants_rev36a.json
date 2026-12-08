@@ -1,0 +1,740 @@
+{
+  "artifact": "Rev 3.6a frozen evaluation constants (R1 + R3-spec + R6-R11 + R13 M3b + R15 M3-relabel)",
+  "date": "2026-07-27",
+  "baseline_commit": "ce3d165",
+  "engine": "slv1",
+  "train_window": [
+    "2005-01-01",
+    "2017-12-31"
+  ],
+  "val_window": [
+    "2018-01-01",
+    "2020-12-31"
+  ],
+  "D_FREEZE_conditions": {
+    "1_in_place_re_freeze": "in-place re-freeze; the new full-file md5 SUPERSEDES the prior (af4ce872 -> 4312b93e [R13/R15] -> this artifact)",
+    "2_single_combined_commit": "R13 + R15 committed together (2fa61f1); this re-freeze is its own commit",
+    "3_md5_logged": "the new full-file md5 + constants_only_md5 are logged in outputs/run_log_fp1.md (all four fields: prior md5, new md5, constants_only_md5, condition-4 status)",
+    "4_LAST_re_freeze_before_pilot": "THIS IS THE LAST re-freeze before the 3-seed TRAIN-ONLY pilot. ANY further re-freeze REQUIRES operator sign-off, logged as a deviation in run_log_fp1.md. The freeze is now CLOSED."
+  },
+  "R1a_R6_entropy": {
+    "threshold": 0.01,
+    "train_p75_decision": 6.087171095714439e-05,
+    "DEGENERACY_TRIGGERED": true,
+    "consequence": "subset test VOID (one-hotness); continuous D_t=b0+b1*H_t still runs",
+    "distribution": {
+      "train": {
+        "n_decision_weeks": 652,
+        "H_decision_pctiles": {
+          "p50": 3.0239008310672943e-06,
+          "p75": 6.087171095714439e-05,
+          "p90": 0.0015738555113784952,
+          "p95": 0.018652892485260943,
+          "p99": 0.40733773201704176,
+          "max": 0.6236046552658081
+        },
+        "frac_decision_days": {
+          "gt_0.01": 0.06441717791411043,
+          "gt_0.05": 0.0352760736196319,
+          "gt_0.1": 0.027607361963190184
+        },
+        "episode_census": {
+          "episodes_gt_0.01": 26,
+          "episodes_gt_0.05": 16,
+          "episodes_gt_0.1": 15
+        }
+      },
+      "val": {
+        "n_decision_weeks": 157,
+        "H_decision_pctiles": {
+          "p50": 0.00012955178681295365,
+          "p75": 0.0052142976783216,
+          "p90": 0.09263272881507882,
+          "p95": 0.21997924149036402,
+          "p99": 0.5552001690864561,
+          "max": 0.6344706416130066
+        },
+        "frac_decision_days": {
+          "gt_0.01": 0.2356687898089172,
+          "gt_0.05": 0.1464968152866242,
+          "gt_0.1": 0.10191082802547771
+        },
+        "episode_census": {
+          "episodes_gt_0.01": 12,
+          "episodes_gt_0.05": 11,
+          "episodes_gt_0.1": 8
+        }
+      }
+    }
+  },
+  "R1b_R7_panelC": {
+    "target_vol_train_daily_ddof1": 0.012154388026397858,
+    "target_definition": "EW-sleeve book (1/6 per sleeve, EW-within, L=1) TRAIN daily log-ret std",
+    "rule_CAPPED": "scale_arm = min(1.0, target_vol / arm_train_daily_vol)  [R7: cap at 1 -- a scale>1 would reintroduce borrowing the cap-1 design removes]",
+    "report_required": "arms hitting the cap; each arm raw (uncapped) factor; realized post-scaling val vol"
+  },
+  "R1c_R9_M3": {
+    "label": "within-period block shuffle of the regime channel -- preserves marginals exactly; SHORTENS dwell materially (val 30.2->18.0 td, train 120.9->33.5 td); destroys alignment with market state",
+    "role": "SECONDARY alignment ablation (retained with the dwell-distortion caveat; R13 M3b is PRIMARY)",
+    "scheme": "src.rl.panel._block_permutation_within (per-period; NO cross-train/val/test bleed)",
+    "block_len_td": 30,
+    "seeds": [
+      20260724,
+      20260725,
+      20260726,
+      20260727,
+      20260728,
+      20260729,
+      20260730,
+      20260731,
+      20260732,
+      20260733,
+      20260734,
+      20260735,
+      20260736,
+      20260737,
+      20260738,
+      20260739,
+      20260740,
+      20260741,
+      20260742,
+      20260743
+    ],
+    "n_seeds": 20,
+    "persistence_check": {
+      "train": {
+        "dwell_pre_mean": 120.92307692307692,
+        "dwell_post_mean_over_seeds": 33.47755264251644,
+        "dwell_post_std_over_seeds": 1.7077806929635184,
+        "marginals_preserved_exactly": true
+      },
+      "val": {
+        "dwell_pre_mean": 30.24,
+        "dwell_post_mean_over_seeds": 18.031436606735234,
+        "dwell_post_std_over_seeds": 0.9809429950934463,
+        "marginals_preserved_exactly": true
+      }
+    }
+  },
+  "R13_M3b": {
+    "label": "within-period circular shift (rotation) of the regime channel -- preserves marginals EXACTLY and dwell/autocorrelation up to a SINGLE wrap seam; destroys alignment with market state without the dwell distortion of the block shuffle",
+    "role": "PRIMARY alignment-destruction ablation (M3 block-shuffle demoted to SECONDARY)",
+    "scheme": "src.rl.panel._circular_shift_within (per-period rotation; NO cross-train/val/test bleed)",
+    "offset_rule": "20 evenly-spaced fractions of EACH period length in [0.10, 0.90]; offset = round(f * T_period); constrained to [60, T_period-60] td",
+    "dwell_definition": "mean run length of the integer hard-label series over the READ (valid) days [valid_start_idx, period_end); a run = maximal consecutive-equal labels; dwell = valid_days / n_runs (identical to the M3 dwell_stats)",
+    "test_offset_derivation": "test offsets = [round(f * T_test) for f in fractions]; T_test = number of test trading days in the panel grid; DERIVED AT THE GATED READOUT ONLY -- not precomputed here (no pre-test computation of any test quantity)",
+    "fractions": [
+      0.1,
+      0.1421,
+      0.1842,
+      0.2263,
+      0.2684,
+      0.3105,
+      0.3526,
+      0.3947,
+      0.4368,
+      0.4789,
+      0.5211,
+      0.5632,
+      0.6053,
+      0.6474,
+      0.6895,
+      0.7316,
+      0.7737,
+      0.8158,
+      0.8579,
+      0.9
+    ],
+    "n_offsets": 20,
+    "realized_offsets_td": {
+      "train": [
+        327,
+        465,
+        603,
+        740,
+        878,
+        1016,
+        1154,
+        1291,
+        1429,
+        1567,
+        1705,
+        1843,
+        1981,
+        2118,
+        2256,
+        2394,
+        2532,
+        2669,
+        2807,
+        2945
+      ],
+      "val": [
+        76,
+        107,
+        139,
+        171,
+        203,
+        235,
+        267,
+        298,
+        330,
+        362,
+        394,
+        426,
+        458,
+        489,
+        521,
+        553,
+        585,
+        617,
+        649,
+        680
+      ]
+    },
+    "persistence_check": {
+      "train": {
+        "period_len_td": 3272,
+        "valid_days": 3144,
+        "burn_in_td": 128,
+        "n_runs_pre": 26,
+        "dwell_pre_mean": 120.92307692307692,
+        "offset_in_dwell_units": [
+          2.7,
+          3.8,
+          5.0,
+          6.1,
+          7.3,
+          8.4,
+          9.5,
+          10.7,
+          11.8,
+          13.0,
+          14.1,
+          15.2,
+          16.4,
+          17.5,
+          18.7,
+          19.8,
+          20.9,
+          22.1,
+          23.2,
+          24.4
+        ],
+        "dwell_post_MEDIAN_over_offsets": 123.34153846153846,
+        "dwell_post_mean_over_offsets": 127.51548990140297,
+        "dwell_post_std_over_offsets": 10.364083568268017,
+        "dwell_post_burn_in_excluded_MEDIAN": 120.92307692307692,
+        "autocorr1_pre": 0.9924960256324113,
+        "autocorr1_post_MEDIAN_over_offsets": 0.9930681867232194,
+        "marginals_preserved_exactly": true,
+        "per_offset": [
+          {
+            "offset_td": 327,
+            "offset_in_dwells": 2.7,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 465,
+            "offset_in_dwells": 3.8,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 603,
+            "offset_in_dwells": 5.0,
+            "n_runs_post": 21,
+            "dwell_post": 149.71,
+            "seam_dn_runs": -5
+          },
+          {
+            "offset_td": 740,
+            "offset_in_dwells": 6.1,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 878,
+            "offset_in_dwells": 7.3,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 1016,
+            "offset_in_dwells": 8.4,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 1154,
+            "offset_in_dwells": 9.5,
+            "n_runs_post": 20,
+            "dwell_post": 157.2,
+            "seam_dn_runs": -6
+          },
+          {
+            "offset_td": 1291,
+            "offset_in_dwells": 10.7,
+            "n_runs_post": 25,
+            "dwell_post": 125.76,
+            "seam_dn_runs": -1
+          },
+          {
+            "offset_td": 1429,
+            "offset_in_dwells": 11.8,
+            "n_runs_post": 25,
+            "dwell_post": 125.76,
+            "seam_dn_runs": -1
+          },
+          {
+            "offset_td": 1567,
+            "offset_in_dwells": 13.0,
+            "n_runs_post": 25,
+            "dwell_post": 125.76,
+            "seam_dn_runs": -1
+          },
+          {
+            "offset_td": 1705,
+            "offset_in_dwells": 14.1,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 1843,
+            "offset_in_dwells": 15.2,
+            "n_runs_post": 25,
+            "dwell_post": 125.76,
+            "seam_dn_runs": -1
+          },
+          {
+            "offset_td": 1981,
+            "offset_in_dwells": 16.4,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 2118,
+            "offset_in_dwells": 17.5,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 2256,
+            "offset_in_dwells": 18.7,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 2394,
+            "offset_in_dwells": 19.8,
+            "n_runs_post": 22,
+            "dwell_post": 142.91,
+            "seam_dn_runs": -4
+          },
+          {
+            "offset_td": 2532,
+            "offset_in_dwells": 20.9,
+            "n_runs_post": 26,
+            "dwell_post": 120.92,
+            "seam_dn_runs": 0
+          },
+          {
+            "offset_td": 2669,
+            "offset_in_dwells": 22.1,
+            "n_runs_post": 25,
+            "dwell_post": 125.76,
+            "seam_dn_runs": -1
+          },
+          {
+            "offset_td": 2807,
+            "offset_in_dwells": 23.2,
+            "n_runs_post": 23,
+            "dwell_post": 136.7,
+            "seam_dn_runs": -3
+          },
+          {
+            "offset_td": 2945,
+            "offset_in_dwells": 24.4,
+            "n_runs_post": 25,
+            "dwell_post": 125.76,
+            "seam_dn_runs": -1
+          }
+        ],
+        "conservative_direction": "dwell is PRESERVED (median) or INFLATED -- NEVER shortened: M3 block-shuffle collapses dwell (train 120.9->33.5, val 30.2->18.0) while the circular shift holds it (val median 29.1 = the single wrap seam; the train median differs from pre ONLY via the burn-in filled-0 block rotating into the measurement window -- the burn_in_excluded median equals pre exactly). Offsets span many dwells (offset_in_dwell_units), so alignment with market state is destroyed. M3b PRIMARY label is safe.",
+        "seam_note": "one wrap-point discontinuity per period is expected"
+      },
+      "val": {
+        "period_len_td": 756,
+        "valid_days": 756,
+        "burn_in_td": 0,
+        "n_runs_pre": 25,
+        "dwell_pre_mean": 30.24,
+        "offset_in_dwell_units": [
+          2.5,
+          3.5,
+          4.6,
+          5.7,
+          6.7,
+          7.8,
+          8.8,
+          9.9,
+          10.9,
+          12.0,
+          13.0,
+          14.1,
+          15.1,
+          16.2,
+          17.2,
+          18.3,
+          19.3,
+          20.4,
+          21.5,
+          22.5
+        ],
+        "dwell_post_MEDIAN_over_offsets": 29.076923076923077,
+        "dwell_post_mean_over_offsets": 29.076923076923077,
+        "dwell_post_std_over_offsets": 0.0,
+        "dwell_post_burn_in_excluded_MEDIAN": 29.076923076923077,
+        "autocorr1_pre": 0.9567539968448943,
+        "autocorr1_post_MEDIAN_over_offsets": 0.9557530016103712,
+        "marginals_preserved_exactly": true,
+        "per_offset": [
+          {
+            "offset_td": 76,
+            "offset_in_dwells": 2.5,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 107,
+            "offset_in_dwells": 3.5,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 139,
+            "offset_in_dwells": 4.6,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 171,
+            "offset_in_dwells": 5.7,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 203,
+            "offset_in_dwells": 6.7,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 235,
+            "offset_in_dwells": 7.8,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 267,
+            "offset_in_dwells": 8.8,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 298,
+            "offset_in_dwells": 9.9,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 330,
+            "offset_in_dwells": 10.9,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 362,
+            "offset_in_dwells": 12.0,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 394,
+            "offset_in_dwells": 13.0,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 426,
+            "offset_in_dwells": 14.1,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 458,
+            "offset_in_dwells": 15.1,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 489,
+            "offset_in_dwells": 16.2,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 521,
+            "offset_in_dwells": 17.2,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 553,
+            "offset_in_dwells": 18.3,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 585,
+            "offset_in_dwells": 19.3,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 617,
+            "offset_in_dwells": 20.4,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 649,
+            "offset_in_dwells": 21.5,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          },
+          {
+            "offset_td": 680,
+            "offset_in_dwells": 22.5,
+            "n_runs_post": 26,
+            "dwell_post": 29.08,
+            "seam_dn_runs": 1
+          }
+        ],
+        "conservative_direction": "dwell is PRESERVED (median) or INFLATED -- NEVER shortened: M3 block-shuffle collapses dwell (train 120.9->33.5, val 30.2->18.0) while the circular shift holds it (val median 29.1 = the single wrap seam; the train median differs from pre ONLY via the burn-in filled-0 block rotating into the measurement window -- the burn_in_excluded median equals pre exactly). Offsets span many dwells (offset_in_dwell_units), so alignment with market state is destroyed. M3b PRIMARY label is safe.",
+        "seam_note": "one wrap-point discontinuity per period is expected"
+      }
+    }
+  },
+  "R1d_R8_M5": {
+    "M5_primary_note": "R8: PRIMARY masking = M5b (in-distribution one-hot of the train-modal state); M5 (train-mean posterior) retained as OOD-caveated secondary",
+    "M5_train_mean_posterior_OOD_secondary": [
+      0.24533134043209281,
+      0.39130133227606106,
+      0.363367327776636
+    ],
+    "M5b_modal_state": 1,
+    "M5b_onehot": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "onehot_state0": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "onehot_state1": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "onehot_state2": [
+      0.0,
+      0.0,
+      1.0
+    ],
+    "train_state_frequencies": [
+      0.2452290076335878,
+      0.3924936386768448,
+      0.3622773536895674
+    ],
+    "derived_feature_train_means": {
+      "entropy": 0.010489903973286169,
+      "dp_l1": 0.015567634643124556,
+      "sigma_mix": 0.011123804039465212,
+      "switch": 0.007951653944020356,
+      "sigma_argmax": 0.011095120953532225,
+      "macro_raw": [
+        0.015083426735381674,
+        0.042438630686489905,
+        0.035215823078449844,
+        0.01608619994525211
+      ]
+    }
+  },
+  "R10_R11_high_uncertainty_weeks": {
+    "criterion": "max_k p_k < 0.9 (Rev 3.4 \u00a76.2 probe go-gate)",
+    "DESCRIPTIVE_ONLY": true,
+    "train": {
+      "n_weeks": 652,
+      "anyday": {
+        "n": 22,
+        "share": 0.03374233128834356,
+        "episodes": 17,
+        "weeks": [
+          "2007-07-30",
+          "2007-10-01",
+          "2007-10-22",
+          "2007-10-29",
+          "2009-10-19",
+          "2009-10-26",
+          "2009-11-16",
+          "2010-01-25",
+          "2010-02-01",
+          "2010-02-08",
+          "2010-05-03",
+          "2010-12-06",
+          "2011-03-14",
+          "2011-08-01",
+          "2012-07-16",
+          "2014-10-13",
+          "2014-12-15",
+          "2014-12-22",
+          "2016-03-21",
+          "2016-07-05",
+          "2016-09-12",
+          "2016-12-27"
+        ]
+      },
+      "decisionday": {
+        "n": 8,
+        "share": 0.012269938650306749,
+        "episodes": 7,
+        "weeks": [
+          "2007-10-22",
+          "2007-10-29",
+          "2009-10-26",
+          "2010-01-25",
+          "2011-08-01",
+          "2014-10-13",
+          "2014-12-22",
+          "2016-03-21"
+        ]
+      }
+    },
+    "val": {
+      "n_weeks": 157,
+      "anyday": {
+        "n": 21,
+        "share": 0.1337579617834395,
+        "episodes": 11,
+        "weeks": [
+          "2018-02-20",
+          "2018-02-26",
+          "2018-03-05",
+          "2018-03-19",
+          "2018-04-16",
+          "2018-04-30",
+          "2018-05-07",
+          "2018-10-08",
+          "2018-10-22",
+          "2018-11-05",
+          "2018-11-12",
+          "2019-01-14",
+          "2019-04-15",
+          "2019-05-13",
+          "2019-07-01",
+          "2019-08-05",
+          "2019-08-12",
+          "2019-08-19",
+          "2019-11-25",
+          "2020-02-24",
+          "2020-11-16"
+        ]
+      },
+      "decisionday": {
+        "n": 5,
+        "share": 0.03184713375796178,
+        "episodes": 3,
+        "weeks": [
+          "2018-02-20",
+          "2018-03-05",
+          "2018-05-07",
+          "2018-11-05",
+          "2018-11-12"
+        ]
+      }
+    }
+  },
+  "R3spec_familyB": {
+    "H0": "(arm - Panel-A-primary) Calmar difference = 0",
+    "sided": "two-sided",
+    "multiplicity": "Holm across the 2 Family-B tests {hard,soft}",
+    "co_criterion": "CVaR-5% favorable direction (NOT a third test)",
+    "seed_aggregation": "MEDIAN across resampled seeds (matches median-seed headline)",
+    "bootstrap": "outer seed-resample arm-only; inner block E[len]=21td applied jointly to arm+benchmark (shared blocks); recompute Calmar+CVaR on full resampled paths per draw"
+  },
+  "R12_placebo_generator": {
+    "rule": "WITHIN-period block shuffle (src.rl.panel._block_permutation_within) -- the placebo regime channel is shuffled within train/val/test SEPARATELY, never across; eliminates the ~23% test-origin token bleed of the prior global _block_permutation",
+    "applies_to": [
+      "sweep-time placebo generator (build_sleeve_panel + build_master_panel)",
+      "M3 inference ablation"
+    ],
+    "prior_global_shuffle_test_token_share_train": 0.233
+  },
+  "OBS_INV_bundles": {
+    "framing": "soft-hard is a contrast of INFORMATION BUNDLES (enumerate verbatim), NOT \"probabilities vs labels\"",
+    "soft": [
+      "9 posterior dims (calibrated fc/t1/t2)",
+      "entropy",
+      "norm_||dp||_1",
+      "sigma_mix"
+    ],
+    "hard": [
+      "9 one-hot dims (fc/t1/t2)",
+      "switch_flag",
+      "sigma_argmax"
+    ],
+    "actor_params": {
+      "none": 149774,
+      "macro_raw": 151822,
+      "hard": 155406,
+      "soft": 155918
+    },
+    "max_capacity_delta": 6144
+  },
+  "documented_limitations": {
+    "entropy_regime_shift": "H>0.01 decision-days = train 6.4% vs val 23.6% -- the continuous D_t identification set is larger in val; always report beta1 with its effective episode count"
+  },
+  "constants_only_md5": "a40d4b4ed94464b19eda16a83ba433c0"
+}

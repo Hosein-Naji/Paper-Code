@@ -1,0 +1,91 @@
+schema: regime_allocator_bakeoff/v1
+experiment_id: regime_allocator_bakeoff_1991_2018
+status: exploratory_validation_only
+
+governance:
+  train_start: "1991-01-01"
+  train_end: "2013-12-31"
+  validation_start: "2014-01-01"
+  validation_end: "2018-12-31"
+  hard_max_date: "2018-12-31"
+  prohibit_post_2018_returns: true
+  allow_smoothed_for_actions: false
+  states: 3
+  seed: 20260904
+
+paths:
+  raw_vustx: artifacts/regime_allocator_bakeoff/raw/vustx_yahoo.csv
+  raw_vustx_distributions: artifacts/regime_allocator_bakeoff/raw/vustx_distributions_yahoo.csv
+  vustx_returns: artifacts/regime_allocator_bakeoff/vustx_daily.parquet
+  output_root: outputs/regime_allocator_bakeoff
+
+vustx:
+  ticker: VUSTX
+  name: Vanguard Long-Term Treasury Fund Investor Shares
+  inception: "1986-05-19"
+  vendor: Yahoo Finance via yfinance
+  requested_start: "1990-12-01"
+  requested_end_exclusive: "2019-01-02"
+  chart_url: https://query1.finance.yahoo.com/v8/finance/chart/VUSTX
+  official_fund_url: https://advisors.vanguard.com/investments/products/vustx/vanguard-long-term-treasury-fund-investor-shares
+  independent_return_url: https://www.alphacubator.com/analysis/VUSTX
+  independent_resolution_url: https://www.bu.edu/hr/documents/VANG_LT_US_TREAS_INV.pdf
+  return_field: Adj Close
+
+features:
+  enhanced:
+    - market_log_return_1w
+    - market_log_return_4w
+    - log_market_rv_1w
+    - log_market_rv_4w
+    - market_rv_ratio_1w_4w
+    - market_downside_variance_share_4w
+    - avg_industry_correlation_63d
+    - pc1_covariance_share_63d
+    - vustx_log_return_1w
+    - market_minus_vustx_log_return_4w
+  original_six:
+    - log_market_rv_1w
+    - log_market_rv_4w
+    - market_rv_ratio_1w_4w
+    - market_downside_variance_share_4w
+    - avg_industry_correlation_63d
+    - pc1_covariance_share_63d
+  winsor_quantiles: [0.01, 0.99]
+  transition_covariates: [log_vix_lag1, baa10y_lag1, t10y2y_lag1]
+
+training:
+  folds:
+    - {fit_end: "1998-12-31", assess_start: "1999-01-01", assess_end: "2003-12-31"}
+    - {fit_end: "2003-12-31", assess_start: "2004-01-01", assess_end: "2008-12-31"}
+    - {fit_end: "2008-12-31", assess_start: "2009-01-01", assess_end: "2013-12-31"}
+  restarts: [11, 23, 37, 41, 53, 67, 71, 83, 97, 101]
+  max_iterations: 25
+  tvtp_ridge_grid: [0.1, 1.0, 10.0]
+  jump_lambda_grid: [0.5, 1.0, 2.0, 4.0, 8.0]
+  jump_temperature_grid: [0.25, 0.5, 1.0, 2.0]
+  transition_smoothing: 1.0
+  high_vol_quantile: 0.80
+
+portfolio:
+  cost_rate: 0.001
+  annualization_days: 252
+  annualization_weeks: 52
+  target_volatility: 0.10
+  industry_cap: 0.20
+  bond_cap: 1.0
+  threshold_grid: [0.40, 0.50, 0.60, 0.70]
+  mean_shrinkage_grid: [0.90, 0.97]
+  risk_aversion_grid: [5.0, 10.0, 20.0]
+  trading_penalty_grid: [0.0, 0.01, 0.05]
+  selected_mean_shrinkage: 0.97
+  selected_risk_aversion: 10.0
+  selected_trading_penalty: 0.01
+  mpc_horizon_weeks: 4
+  solver: scipy_slsqp_convex_qp
+  solver_note: CVXPY was not installed; the exact convex quadratic objectives are solved deterministically with SciPy SLSQP and explicit residual checks.
+
+bootstrap:
+  draws: 5000
+  mean_block_length_days: 21
+  seed: 20260904

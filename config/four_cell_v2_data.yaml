@@ -1,0 +1,112 @@
+schema: four_cell_v2_data_config/v1
+namespace: four_cell_v2
+status: data_layer_only_pre_stage1
+retrieved_at_utc: "2026-08-30T15:43:13Z"
+
+paths:
+  raw_root: data/raw/french
+  artifact_root: artifacts/four_cell_v2/data
+  manifest: artifacts/four_cell_v2/data/data_manifest_v1.json
+
+sources:
+  industries_daily:
+    name: Kenneth R. French Data Library — 12 Industry Portfolios [Daily]
+    official_url: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/12_Industry_Portfolios_daily_CSV.zip
+    archive_filename: 12_Industry_Portfolios_daily_CSV.zip
+    archive_sha256: 0f651b0c3eaedb7e13b4997ab6e7ac6f3405160f5049ffada7fc12a3534fb231
+    archive_member: 12_Industry_Portfolios_Daily.csv
+    source_release: 202606_CRSP
+    source_units: percent_simple_total_return
+    missing_value_codes: [-99.99, -999.0]
+    value_weighted_section_label: Average Value Weighted Returns -- Daily
+    equal_weighted_section_label: Average Equal Weighted Returns -- Daily
+  factors_daily:
+    name: Kenneth R. French Data Library — Fama/French 3 Factors [Daily]
+    official_url: https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_daily_CSV.zip
+    archive_filename: F-F_Research_Data_Factors_daily_CSV.zip
+    archive_sha256: 39f9ae1d0e9f575024bc23145980ac270cea508fb67e592578b3f4d65f36d006
+    archive_member: F-F_Research_Data_Factors_daily.csv
+    source_release: 202606_CRSP
+    source_units: percent_simple_return
+    missing_value_codes: [-99.99, -999.0]
+    required_source_columns: [Mkt-RF, SMB, HML, RF]
+
+industry_columns:
+  expected_source_order: [NoDur, Durbl, Manuf, Enrgy, Chems, BusEq, Telcm, Utils, Shops, Hlth, Money, Other]
+  normalized_order: [NoDur, Durbl, Manuf, Enrgy, Chems, BusEq, Telcm, Utils, Shops, Hlth, Money, Other]
+
+panels:
+  primary:
+    id: vw
+    source_section: Average Value Weighted Returns -- Daily
+    designation: primary
+  robustness:
+    id: ew
+    source_section: Average Equal Weighted Returns -- Daily
+    designation: prespecified_robustness_not_evaluated
+
+units:
+  source: percent_simple_return
+  canonical_simple: decimal_simple_return
+  canonical_log: natural_log_return
+  percent_to_decimal_divisor: 100.0
+  market_total_return_formula: market_excess_return + risk_free_return
+
+retained_sample:
+  start: "1991-01-01"
+  end: "2026-06-30"
+
+partitions:
+  train:
+    start: "1991-01-01"
+    end: "2013-12-31"
+    role: fitting_and_training_only
+  validation:
+    start: "2014-01-01"
+    end: "2018-12-31"
+    role: validation_only
+  evaluation:
+    start: "2019-01-01"
+    end: "2025-12-31"
+    role: locked_retrospective_evaluation_not_opened_by_data_build
+  descriptive_2026h1:
+    start: "2026-01-01"
+    end: "2026-06-30"
+    role: non_primary_descriptive_continuation_not_evaluated
+
+outputs:
+  vw_simple_returns: industry_vw_simple_returns.parquet
+  vw_log_returns: industry_vw_log_returns.parquet
+  vw_wealth_index: industry_vw_wealth_index.parquet
+  ew_simple_returns: industry_ew_simple_returns.parquet
+  ew_log_returns: industry_ew_log_returns.parquet
+  ew_wealth_index: industry_ew_wealth_index.parquet
+  factors: factors_daily.parquet
+  calendar: calendar_partitions.parquet
+
+processing:
+  canonical_calendar: strict_intersection_of_vw_ew_and_factor_dates
+  forward_fill_asset_returns: false
+  impute_asset_returns: false
+  retain_daily_execution_primitive: true
+  add_weekly_group_identifiers: true
+  wealth_index_method: cumulative_product_of_one_plus_simple_return_normalized_to_one_on_first_retained_date
+  training_derived_transformations: []
+  evaluation_data_allowed_for_fit_scaling_imputation_or_threshold_selection: false
+
+scientific_limits:
+  internal_constituent_turnover_observed: false
+  internal_constituent_costs_modeled: false
+  future_cost_scope: reallocations_between_industry_sleeves_only
+  historical_portfolios_may_be_revised_with_crsp_database_updates: true
+  perfectly_survivorship_bias_free_claim_allowed: false
+  observed_sector_index_price_claim_allowed: false
+
+historical_integrity_baseline_sha256:
+  config/four_cell_freeze.yaml: d0fc6448f9a6a5a7e73f429a41c482f1a24ca025d3810c6098c952a981a8041e
+  log_returns.parquet: be87a1f3c48a34f4bf95413a36f24ef694aac28d24d19dff1ed70c03be1a9499
+  availability_mask.parquet: 4ca1e9645fb6f32783065bde550b1dd4692b81b2a0cc42fb6e581987fb166a84
+  artifacts/four_cell/manifest_sha256.json: 6a1783e270ac1d7a552df2e854c56903417dbed63bea3e86b18ffcf0b227e236
+  artifacts/four_cell/confirmatory_protocol_manifest.json: 19b06889833eebcc5e65ec7704fddcd344d140bd72d85da1dd2e8d8af4f46b22
+  forecast_daily_slv1.csv: 5b338d0d813a527efa112c19c0c8b464dffdf93187863024b979323bf1da8ffb
+  regime_labels_daily_slv1.csv: cb631590b8f39cb7a69e1fbd5514c26b19591f34b5eb85b61182b6c6217c7af0

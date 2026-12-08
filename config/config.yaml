@@ -1,0 +1,219 @@
+# Regime-Aware SAC Portfolio Optimization -- canonical configuration.
+# Single source of truth for paths, splits, hyperparameters and seeds (REVISION_PLAN.md Phase 6).
+# The notebook's Stage-3 config cell holds the same values inline (kept in sync by construction).
+
+seed: 42                      # global determinism seed (numpy / torch / python / CUDA)
+
+# Arm selection: 'full_portfolio' = FP-1 primary (DESIGN_FP1.md: daily per-asset weights +
+# leverage, discrete execution grids, freeze rule); 'sizer' = v4/v5 leverage-sizing arm (frozen
+# record); 'full' = v3 selection arm (frozen record).
+arm: full_portfolio
+
+paths:
+  prices_xlsx: sp100_adjusted_close_2005_2025.xlsx   # NOT committed (see scripts/acquire_data.py)
+  log_returns: log_returns.parquet
+  availability_mask: availability_mask.parquet
+  features_weekly: features_weekly.csv
+  macro_weekly: macro_features_weekly.csv
+  macro_daily: macro_features_daily.csv
+  regime_labels: regime_labels_weekly_joint.csv      # HMM-joint primary (RL-consumed)
+  forecast: forecast_weekly_joint.csv                # HMM native one-step forecast (RL-consumed)
+  regime_primary_canonical: outputs/regime_primary_weekly_joint.csv
+  outputs_dir: outputs
+
+# Train / validation / test split (FP-1, operator-pinned Rev 2 2026-07-05; DESIGN_FP1.md §1).
+# Val now CONTAINS Q4-2018 and COVID (crash-aware selection); test = 2021-01-01..2026-06-30 with
+# no separate holdout construct (operator instruction). 2021-2025 was seen under prior designs
+# (see the 3.2 contamination log); 2026H1 has no prior evaluations of any kind.
+split:
+  train_start: 2005-01-01
+  train_end:   2017-12-31
+  val_start:   2018-01-01
+  val_end:     2020-12-31
+  test_start:  2021-01-01
+  test_end:    2026-06-30
+
+# Stage 1 -- HMM-joint primary regime engine
+regime:
+  primary_k: 3                # pre-registered (BIC + held-out val log-lik + interpretability)
+  k_grid: [2, 3, 4, 5]
+  joint_features: [ew_return, medium_momentum, consistency,
+                   realized_variance, volatility_ratio, pc1_variance_explained]
+  hmm_restarts: 8
+  hmm_max_iter: 200
+  engine: daily                # FP-1 primary = 'daily' (DESIGN_FP1.md §5; 8-day earlier COVID entry);
+                               # 'weekly' retained as a disclosed contrast
+
+# DESIGN_V6_SLV1 §3.1/§4 -- SLV-1 engine-side macro (release-lagged; EXCLUDED from soft/hard/none obs)
+macro_engine:
+  source: macro_features_daily_fred.csv        # re-pulled 2026-07-08, all real from 2005
+  columns: [vix, credit_spread, yield_curve, financial_stress]
+  release_lags_td: {vix: 0, vix_change: 0, yield_curve: 1, credit_spread: 1, financial_stress: 5}
+  # yield_curve/credit_spread +1td (FRED next-bday publish); financial_stress/STLFSI4 +5td (weekly release)
+
+# FP-1 full-portfolio arm (DESIGN_FP1.md §0/§3/§5)
+fp:
+  weight_grid: 0.001           # operator grid: per-asset weights quantized to 0.001
+  leverage_grid: 0.01          # operator grid: gross leverage quantized to 0.01 in [0,3]
+  score_temperature: 1.0       # tau_s in softmax(s/tau_s); val grid {0.5, 1, 2}
+  freeze_days: 20              # forced-flat stop duration (v5 1.1 spec, operator-locked)
+  # freeze trigger level = financing.ruin_level (0.35); on resume the floor RE-ARMS at
+  # ruin_level x equity-at-resume (interpretation note in src/rl/fp.py -- a literal static floor
+  # would re-freeze immediately forever, contradicting the spec's own post-crash-learning rationale)
+  calibration_tau: null        # temperature for the daily-engine probabilities; null -> select on
+                               # val (Brier, argmax-invariant) from the grid below; cached to
+                               # outputs/calibration_tau_daily.json
+  calibration_tau_grid: [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
+
+# Stage 3 -- SAC reward (Phase 4 redesign: excess-over-cash, DAILY-scaled, controlled scale)
+# Stage 3 -- reward (v2: Differential Sharpe Ratio; see DESIGN_REVISION.md)
+reward:
+  type: log_wealth                # v3: Kelly / log-utility (growth-optimal, LEVERAGE-AWARE, bankruptcy-averse)
+                                  # -- DSR (Sharpe) was leverage-INVARIANT, so it could not size leverage.
+  reward_scale: 100.0             # SAC's key tuned knob (Haarnoja 2018); finalized from the smoke
+  transaction_cost_rate: 0.001
+  lambda_cap: 0.005               # gentle per-asset position-limit penalty
+  max_single_weight: 0.2          # v3: single-name limit (diversification; was 0.5)
+  reward_baseline: none           # ITERATION-4: 'none' = absolute log-wealth (frozen default);
+                                  # 'ew' = benchmark-relative TRAINING reward r' = 100*[log(1+net)
+                                  # - log(1+ew_avail)] (variance reduction: the EW book return is
+                                  # exogenous to the action -> a per-day constant shift, optimal
+                                  # policy unchanged; removes the large common market-beta term so
+                                  # the smaller idiosyncratic/timing signal has better SNR). NEVER
+                                  # touches eval/T-gate/metrics -- those consume ABSOLUTE returns.
+  leverage_min: 0.0
+  leverage_max: 3.0               # GLOBAL bound for the frozen v4/v5 (env.py) + FP-1 (fp.py) actor squash AND
+                                  # env clip. Rev 3.4 leaves this at 3.0 so the frozen arms + their contract
+                                  # tests are literally unaffected (those arms are never re-run; at L=2 their
+                                  # -33% margin trigger and the 0.35 stop coincide, so their tests need 3.0).
+  sleeve_leverage_max: 1.0        # Rev 3.6 (WO-3): the SLEEVE arm's cap = 1.0 -- NO BORROWING. Used as the env
+                                  # clip; the R4-B residual sizing head (agent.py::SleeveActor) already bounds L
+                                  # to [0,1] by construction (L=b_t+u(1-b_t) if u>=0 else b_t(1+u), u=tanh(z)),
+                                  # so the clip is a no-op safety. Margin machinery is provably INERT at L<=1
+                                  # (one-day trigger x < -(1-0.25)/0.75 = -1.0, unreachable; DELEV_TARGET_RATIO=1)
+                                  # but retained + unit-tested (test_sleeve_env H-K). HISTORY: Rev 3.4 used 2.0
+                                  # (tanh-squash to [0,2]); R4-B replaced the free squash with the residual map
+                                  # because its pre-squash saturation caused the gate-(iv) failure.
+
+# Stage 3 -- financing + margin-call (v2)
+financing:
+  rf_annual: 0.02                 # idle cash earns this; leverage borrows at rf + spread
+  margin_spread_annual: 0.01      # borrow rate = rf_annual + margin_spread_annual
+  ruin_level: 0.35                # sleeve arm: forced-flat FREEZE floor (non-terminal, 20 td). v3/v4: also
+                                  # the cumulative stop. Unchanged by Rev 3.4 (re-checked post-liquidation).
+  ruin_penalty: -10.0             # RETAINED for the frozen v4/v5 (env.py) + FP-1 (fp.py) arms ONLY. Rev 3.4
+                                  # (D7): the SLEEVE arm no longer uses it (removed from the sleeve_env reward
+                                  # path) -- non-terminal forced delev + the realized log-wealth loss carry the
+                                  # full economic penalty; the ad-hoc kicker was also invisible to eval
+                                  # (train/eval mismatch). NOT deleted: the key is imported at module scope by
+                                  # the frozen arms, so removing it breaks their import.
+  forced_sale_cost_mult: 2.0      # Rev 3.4 (2.1): forced-deleveraging sale cost = mult * transaction_cost_rate
+                                  # (= 20 bps on liquidated notional). Deleverage target ratio e* = 1/leverage_max
+                                  # -> a breach delevers the drifted book back to exactly L_max (cost-adjusted).
+  maintenance_margin: 0.25        # v4: FINRA-style 25% maintenance -> leverage-consistent ONE-DAY breach at
+                                  # book return < -(1-0.25L)/(0.75L) (-33.3% at L=2; inactive at L<=1). Under
+                                  # Rev 3.4 this triggers forced partial deleveraging (non-terminal), not ruin.
+
+# v4 rule baselines (train-calibrated, causal inputs only; DESIGN_v4.md item 8)
+baselines:
+  kelly_fraction: 0.5             # fractional Kelly (MacLean-Thorp-Ziemba growth-security tradeoff)
+  vol_window: 21                  # sigma_hat = trailing 21d book vol (already lagged 1 day in the panel)
+
+# Stage 3 -- observation (v2: macro block dropped to isolate the regime signal)
+observation:
+  use_macro: false                # exclude block_F (VIX/credit/yield/stress) from the agent's obs
+  obs_clip: train_p1p99           # DESIGN_V6_SLV1 Rev 3.2 (§6 obs hygiene): UNIFORM clip -- every obs
+                                  # dim of every sleeve arm clipped at train-period p1/p99 (bounds from
+                                  # the matched-rule train trajectory). Prevents OOD extrapolation (the
+                                  # macro_raw COVID leverage-head saturation). 'none' disables.
+
+# DESIGN_V6_SLV1 Task 4 -- recorded theta at the current panel state (frozen for the §10 test look).
+# The transition-vs-calm split under theta_p75 is defined by ||dp||_1 > 0 (near-one-hot belief -> p75=0);
+# the CONTINUOUS E4/E4b regressions remain the PRIMARY transition tests.
+sleeve_eval:
+  theta_p75: 0.0
+  theta_p90: 0.0026
+  theta_note: "transition days under theta_p75 = (||dp||_1 > 0); continuous E4/E4b are PRIMARY"
+
+# Stage 3 -- SAC agent / training
+sac:
+  num_assets: 112
+  regime_k: 3                 # MUST equal regime.primary_k
+  actor_lr: 1.0e-4            # asymmetric (SAC default 3e-4; portfolio practice 1e-4/5e-4)
+  critic_lr: 3.0e-4
+  buffer_size: 1000000        # FP-1 spec; capacity is allocated as min(buffer, total_timesteps)
+                              # since steps <= 300k < 1e6 -- identical behavior, no dead 6.8GB alloc
+  batch_size: 256             # FP-1 spec (was 512 in v3/v4 -- frozen records unaffected)
+  tau: 0.005
+  gamma: 0.99
+  train_freq: 4
+  gradient_steps: 1
+  learning_starts: 10000
+  alpha_mode: fixed           # ITERATION-2: fixed-alpha grid {1e-3, 3e-3, 1e-2} vs auto (target
+                              # -113) selected on VAL smoke -- alpha=0.1 over-regularized (entropy
+                              # term swamped the reward term; run_log_fp1.md 2026-07-06)
+  fixed_alpha: 0.1            # OVERRIDDEN per-run via run_sweep --fixed-alpha during the smoke;
+                              # pinned to the winning config before the full re-sweep
+  target_entropy: null        # auto mode: null -> -dim(A) * target_entropy_scale = -113 (standard
+                              # Haarnoja heuristic; verified this is what the code uses); a number
+                              # here overrides explicitly
+  init_alpha: 0.2             # used when alpha_mode: auto
+  alpha_lr: 1.0e-4
+  total_timesteps: 150000    # extend to 300k iff val curves not plateaued by 120k (one decision)
+  episode_length_train: 252
+  leverage_init: 1.5         # FP-1 EW warm start at L~1.5 (DESIGN_FP1.md §6)
+  actor_log_std_init: -2.5   # ITERATION-2: initial entropy ~= 113*1.4189 + 113*log_std_init
+                             # = -122 nats, just BELOW the -113 target (was -2.0 -> -66 nats,
+                             # and training saturated log_std at the 0.0 cap -> +158 nats)
+  # ITERATION-3: per-head upper cap on the actor log_std. Step-0 forensics: the SCORE head sat at
+  # the old global cap 0.0 (std 1.0) in ~100% of states at every alpha -> 112-dim book resampled
+  # daily -> training turnover 28-32x the eval level -> L->0 Kelly-rational. Lowering the score cap
+  # is the churn lever; overridable per-run via run_sweep --log-std-max[-score|-lev].
+  log_std_max_score: 0.0     # default preserves the frozen v3/v4/v5/iter1-2 behavior
+  log_std_max_leverage: 0.0
+  target_entropy_scale: 1.0
+  checkpoint_interval: 10000
+  log_interval: 5000
+  exposure_floor: 0.05       # best.pt selection ignores cash-collapsed checkpoints (mean exposure < this)
+  worst_fold_floor: 0.70     # Rev 3.4 (2.4): best.pt eligibility -- worst calendar-year fold terminal wealth
+                             # must exceed 0.70x fold-start; prefer eligible checkpoints (fold-mean logW among
+                             # eligible); SELECTION-FAIL flag in metric.json if a seed has no eligible checkpoint.
+  # Rev 3.4 / R1 (frozen): stress-transition replay oversampling (triggered when T-gate (iv) fails soft AND
+  # hard). ACTIVATED per-run via run_sweep --r1-oversample <w> (default off -> uniform, bit-identical sampler).
+  r1_stress_oversample: 4.0  # replay sampling weight w(t)=this on the stress set S else 1.0 (~40% stress-share
+                             # in minibatches at S~15% of train days). Escalation retry: 6.0 (one, logged).
+  r1_stress_window_td: 10    # S = {hard_label=stress} U {t within +10 td after each stress ENTRY}, merged.
+
+# FP-1 co-equal optimizers (DESIGN_FP1.md §6)
+ppo:
+  clip: 0.2
+  gae_lambda: 0.95
+  horizon: 2048
+  epochs: 10
+  minibatch: 64
+  entropy_coef: 0.01          # entropy bonus tuned on val (exposed here per Iteration-4 audit)
+  lr: 3.0e-4
+  value_coef: 0.5
+  max_grad_norm: 0.5
+  normalize_returns: true     # ITERATION-4: running-return normalization (SB3-style) so value
+                              # targets are ~unit-scale despite REWARD_SCALE=100 (audit b: value
+                              # loss was O(3-17), converged only after the exposure collapse)
+
+td3:
+  actor_lr: 1.0e-4
+  critic_lr: 3.0e-4
+  policy_delay: 2
+  target_noise: 0.2           # target policy smoothing (raw pre-transform space)
+  noise_clip: 0.5
+  exploration_noise: 0.1      # tuned on val; raw pre-transform space
+  buffer_size: 1000000        # same min(buffer, steps) allocation rule as SAC
+  batch_size: 256
+  learning_starts: 10000
+
+sweep:
+  variants: [soft, hard, none]
+  seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]   # 10 through the T-gate; gate-passers extended to 20
+  out_root: outputs/sweep                  # v3 selection arm (completed run -- never overwritten)
+  out_root_sizer: outputs/sweep_v4         # v4 sizer arm
+  out_root_sizer_daily: outputs/sweep_v5   # v5 sizer arm, daily regime engine (exploratory, 4.4)
+  out_root_fp: outputs/sweep_fp1           # FP-1 arm; per-algo subdirs sac/ ppo/ td3/

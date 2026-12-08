@@ -1,0 +1,80 @@
+# Isolated conference-revision freeze. Historical configuration remains in config/config.yaml.
+experiment: four_cell_v1
+cells: [C0, C1, R0, R1]
+
+rl:
+  algorithm: SAC
+  seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  observation_dim: 31
+  base_observation_dim: 28
+  posterior_dim: 3
+  actor_hidden: [128, 128]
+  critic_hidden: [128, 128]
+  fixed_alpha: 0.003
+  alpha_mode: fixed
+  log_std_max_score: -1.0
+  log_std_max_leverage: -1.0
+  score_temperature: 1.0
+
+training:
+  maximum_steps: 100000
+  learning_starts: 10000
+  batch_size: 256
+  train_frequency: 4
+  gradient_steps: 1
+  validation_interval: 10000
+  checkpoint_interval: 10000
+  log_interval: 5000
+  early_stopping:
+    enabled: true
+    earliest_step: 60000
+    patience_validations: 3
+    restore_best: true
+  replay:
+    sampling: uniform
+    stress_oversampling: false
+    stress_oversample_weight: 1.0
+
+teacher:
+  name: C0_VolTarget
+  shared_between: [R0, R1]
+  input_dim: 31
+  posterior_channels_during_cloning: zero
+  posterior_input_weights_after_cloning: zero
+  weight_decay: 0.0001
+  train_tail_fraction: 0.18
+
+conventional:
+  C0: VolTarget
+  C1: SoftRegimeVolTarget
+  decision_frequency: weekly
+  leverage_min: 0.0
+  leverage_max: 1.0
+  posterior_source: slv1_soft_fc
+
+train_dates:
+  start: 2005-01-01
+  end: 2017-12-31
+validation_dates:
+  start: 2018-01-01
+  end: 2020-12-31
+exploratory_dates:
+  start: 2021-01-01
+  end: 2025-12-31
+confirmatory_dates:
+  start: 2026-01-01
+  end: 2026-06-30
+
+economics:
+  reward_type: log_wealth
+  reward_scale: 100.0
+  reward_baseline: none
+  transaction_cost_rate: 0.001
+  sleeve_leverage_max: 1.0
+
+artifacts:
+  input_root: artifacts/four_cell
+  sleeve_map: artifacts/four_cell/sleeve_map.csv
+  output_root: outputs/four_cell
+  bc_path: outputs/four_cell/bc/shared_c0_actor.pt
+  regime_engine: slv1

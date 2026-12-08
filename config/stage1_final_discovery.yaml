@@ -1,0 +1,87 @@
+schema: stage1_final_discovery/v1
+experiment_id: stage1_final_discovery_1991_2018
+status: final_validation_and_methodology_freeze
+
+governance:
+  train_start: "1991-01-01"
+  train_end: "2013-12-31"
+  validation_start: "2014-01-01"
+  validation_end: "2018-12-31"
+  hard_max_date: "2018-12-31"
+  validation_is_not_pristine: true
+  prohibit_post_2018_data: true
+  prohibit_smoothed_probabilities_for_actions: true
+  no_rl_training_evaluation_or_modification: true
+  seed: 20260905
+  deterministic_threads: 1
+
+paths:
+  industry_returns: artifacts/four_cell_v2/data/industry_vw_simple_returns.parquet
+  factors: artifacts/four_cell_v2/data/factors_daily.parquet
+  vustx_returns: artifacts/regime_allocator_bakeoff/vustx_daily.parquet
+  macro_root: data/raw/fred/four_cell_v2
+  prior_bakeoff: outputs/regime_allocator_bakeoff
+  prior_conventional: outputs/regime_rl_screening/conventional
+  output_root: outputs/stage1_final_discovery
+
+training:
+  folds:
+    - {fit_end: "1998-12-31", assess_start: "1999-01-01", assess_end: "2003-12-31"}
+    - {fit_end: "2003-12-31", assess_start: "2004-01-01", assess_end: "2008-12-31"}
+    - {fit_end: "2008-12-31", assess_start: "2009-01-01", assess_end: "2013-12-31"}
+  restarts: [11, 23, 37]
+  state_counts: [2, 3]
+  hmm_max_iterations: 35
+  jump_max_iterations: 100
+  jump_penalties: [0.0, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0]
+  winsor_quantiles: [0.01, 0.99]
+  minimum_state_occupancy: 0.03
+
+features:
+  staged_families: [F_RET, F_RISK, F_HYBRID, F_CROSS_ASSET, F_MACRO_EMISSION, F_MACRO_TRANSITION, F_OPPORTUNITY_TARGETED]
+  macro_release_rule: past-release forward-fill followed by one-trading-day lag
+  macro_series: [VIXCLS, BAA10Y, T10Y2Y]
+  daily_ewm_half_lives: [5, 10, 21]
+  weekly_horizons: [1, 2, 4]
+
+models:
+  gaussian_hmm: {status: benchmark}
+  student_t_hmm: {status: benchmark, minimum_df: 2.1}
+  tvtp_hmm: {status: reference_and_targeted_ablation, transition_ridge: [0.1, 1.0, 10.0]}
+  discrete_jump_model: {status: new_faithful_targeted_test, states: 2}
+  continuous_jump_model: {status: execute_only_with_official_package}
+  sparse_jump_model: {status: execute_only_with_official_package_and_stable_fit}
+  supervised_logistic: {status: transparent_baseline}
+  supervised_gradient_boosting: {status: secondary, max_depth: 2, n_estimators: 100}
+  deep_networks: {status: prohibited}
+
+portfolio:
+  universe: UB
+  u0_role: universe_attribution_sensitivity_only
+  frequency: weekly
+  execution: first feasible trading day after completed-week signal
+  cost_bps: 10
+  cost_sensitivities_bps: [0, 5, 10, 25, 50]
+  industry_cap: 0.20
+  vustx_cap: 1.0
+  long_only: true
+  leverage: false
+  mean_block_days: 21
+  bootstrap_draws: 5000
+  concepts:
+    - A_reaction_balanced_overlay
+    - B_covariance_diversification
+    - C_forecast_return_risk
+    - D_tail_risk
+
+selection:
+  primary_metric: net_rf_excess_sharpe
+  require_positive_vs_c0: true
+  require_positive_vs_ablation: true
+  require_majority_training_fold_or_subperiod_sign: true
+  maximum_mdd_deterioration: 0.01
+  prohibit_material_cvar_deterioration: true
+  require_break_even_cost_above_bps: 10
+  require_increment_beyond_identical_raw_features: true
+  final_labels: [FREEZE_FORECAST, FREEZE_REACTION, FREEZE_HYBRID, FREEZE_DESCRIPTIVE_ONLY, FREEZE_NO_REGIME]
+

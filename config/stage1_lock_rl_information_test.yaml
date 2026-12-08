@@ -1,0 +1,131 @@
+schema: stage1_lock_rl_information_test/v1
+status: frozen_pre_execution
+
+governance:
+  canonical_project_root: "C:/Users/User/Desktop/Final 2"
+  train_start: "1991-01-01"
+  train_end: "2013-12-31"
+  validation_start: "2014-01-01"
+  validation_end: "2018-12-31"
+  hard_max_date: "2018-12-31"
+  prohibit_post_2018_return_or_outcome_access: true
+  prohibit_rl_during_preparation: true
+  validation_is_exploratory_and_previously_examined: true
+
+universe:
+  id: U1
+  risky_sleeves: [NoDur, Durbl, Manuf, Enrgy, Chems, BusEq, Telcm, Utils, Shops, Hlth, Money, Other, VUSTX]
+  cash_separate: true
+  industry_caps: 0.20
+  vustx_cap: 1.0
+  long_only: true
+  unlevered: true
+
+stage1:
+  id: S1_F_RVM_U1_h1
+  detector: StudentTHMMDiagonal
+  states: 2
+  restarts: [11, 23, 37, 47, 59]
+  max_iterations: 35
+  tolerance: 1.0e-5
+  winsor_quantiles: [0.01, 0.99]
+  state_order: training_weighted_future_variance_low_to_high
+  transition: constant
+  horizon_weeks: 1
+  output: empirical_probability_of_high_realized_variance_next_week
+  features:
+    [market_mean5, market_mean21, market_mom63, market_mom126, spread_mean21,
+     market_log_rv5, market_log_rv21, market_log_rv63, market_down21,
+     market_down_semivar21, vol_of_vol21, avg_corr63, pc1_share63,
+     equity_bond_corr63, vix, credit, term]
+
+observation:
+  dimension: 49
+  blocks:
+    B: {start_zero_based: 0, stop_exclusive: 17, dimension: 17}
+    X: {start_zero_based: 17, stop_exclusive: 34, dimension: 17}
+    z: {start_zero_based: 34, stop_exclusive: 35, dimension: 1}
+    previous_policy: {start_zero_based: 35, stop_exclusive: 49, dimension: 14}
+  treatments:
+    R0_BASE: {B: actual, X: zero, z: zero, previous_policy: actual}
+    R0_RAW: {B: actual, X: actual, z: zero, previous_policy: actual}
+    R1_REGIME: {B: actual, X: zero, z: actual, previous_policy: actual}
+    R1_BOTH: {B: actual, X: actual, z: actual, previous_policy: actual}
+
+rl:
+  algorithm: SAC
+  arms: [R0_BASE, R0_RAW, R1_REGIME, R1_BOTH]
+  paired_seeds: [11, 23, 47]
+  expected_jobs: 12
+  obs_dim: 49
+  sleeves: 13
+  action_dim: 14
+  hidden: [128, 128]
+  gamma: 1.0
+  tau: 0.005
+  actor_lr: 0.0003
+  critic_lr: 0.0003
+  alpha_lr: 0.00003
+  alpha_mode: auto
+  init_alpha: 0.001
+  target_entropy: -20.0
+  alpha_min: 1.0e-8
+  alpha_max: 1.0
+  batch_size: 256
+  replay_capacity: 105000
+  learning_starts: 5000
+  updates_per_environment_step: 1
+  max_gradient_steps: 100000
+  validation_interval: 10000
+  early_stop_armed_at: 60000
+  patience: 3
+  checkpoint_selection: training_only_tail_net_log_wealth
+  training_tail_weeks: 261
+  restore_best_checkpoint: true
+  behavior_cloning:
+    teacher: training_only_static_U1_capped_GMV_at_10pct_volatility_target
+    hidden: [128, 128]
+    epochs_max: 800
+    learning_rate: 0.001
+    weight_decay: 0.0001
+    tail_fraction: 0.18
+    patience: 40
+    initialization_seed: 0
+    X_and_z_first_layer_weights_zero: true
+  episode_decisions: 52
+  reward: sum_daily_log1p_net_minus_half_risk_aversion_times_net_squared
+  risk_aversion: 5.0
+  transaction_cost_rate: 0.001
+  transaction_cost_timing: first_day_of_each_weekly_holding_interval
+  rebalance_frequency: weekly
+  device_policy: cuda_if_available_else_cpu
+  deterministic_algorithms: true
+  default_parallel_workers: 1
+
+hypotheses:
+  primary_metric: risk_free_excess_sharpe
+  primary_contrast: R1_REGIME_minus_R0_BASE
+  raw_information_contrast: R0_RAW_minus_R0_BASE
+  conditional_representation_contrast: R1_BOTH_minus_R0_RAW
+  compression_contrast: R1_REGIME_minus_R0_RAW
+  interaction: (R1_BOTH_minus_R0_RAW)_minus_(R1_REGIME_minus_R0_BASE)
+  risk_success_rule:
+    cvar_relative_improvement_minimum: 0.05
+    or_maximum_drawdown_improvement_minimum: 0.01
+    sharpe_noninferiority_margin: -0.10
+    paired_seed_direction_minimum: 2
+    maximum_relative_turnover_increase: 0.50
+    maximum_absolute_hhi_increase: 0.10
+
+inference:
+  bootstrap: paired_stationary_time_blocks
+  draws: 5000
+  mean_block_trading_days: 21
+  seed: 20260905
+
+paths:
+  output_root: outputs/stage1_lock_rl_information_test
+  run_root: outputs/stage1_lock_rl_information_test/rl_runs
+  preparation_report: docs/stage1_lock_rl_information_test_preparation_report.md
+  launcher: experiments/stage1_lock_rl_information_test/run_rl_information_test.py
+  analyzer: experiments/stage1_lock_rl_information_test/analyze_rl_information_test.py

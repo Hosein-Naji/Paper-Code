@@ -1,0 +1,68 @@
+protocol_id: four_cell_v2_generation3_confirmatory
+protocol_status: production_freeze_pre_evaluation
+evaluation_window_status: sealed_unopened
+
+hypotheses:
+  H1:
+    role: primary_comparison
+    contrast: R0_minus_C0
+    definition: logret(R0_seed,t) - logret(C0,t)
+    null_result_language: inconclusive_comparison_not_parity
+  H2:
+    role: primary_central_regime_information_contrast
+    contrast: R1_minus_R0
+    definition: logret(R1_seed,t) - logret(R0_seed,t)
+    superiority_eligible: true
+  H3:
+    role: primary_comparison
+    contrast: R1_minus_C1
+    definition: logret(R1_seed,t) - logret(C1,t)
+    null_result_language: inconclusive_comparison_not_parity
+  H4:
+    role: prespecified_secondary_descriptive
+    contrast: difference_in_differences
+    definition: (logret(R1_seed,t) - logret(R0_seed,t)) - (logret(C1,t) - logret(C0,t))
+    co_primary: false
+    representation_mismatch: R1_uses_current_plus_h8_while_C1_uses_causal_h1
+    clean_factorial_interaction_claim_allowed: false
+
+primary_endpoint:
+  name: annualized_mean_daily_net_log_return_difference
+  annualization: 252
+  uses_net_log_returns: true
+
+multiplicity:
+  primary_family: [H1, H2, H3]
+  excluded_secondary: [H4]
+  sidedness: two_sided
+  familywise_alpha: 0.05
+  method: Holm_step_down
+  simultaneous_interval_method: Bonferroni
+  simultaneous_interval_level: 0.9833333333333333
+
+bootstrap:
+  draws: 10000
+  rng_seed: 20260831
+  seed_resampling: matched_optimizer_seed_indices_with_replacement
+  time_resampling: stationary_circular_blocks
+  expected_block_length_trading_days: 21
+  common_seed_indices_across_hypotheses: true
+  common_time_path_across_seeds_policies_hypotheses: true
+  pvalue_null: centered
+  pvalue_correction: plus_one
+  confidence_interval: percentile
+  batch_size: 250
+
+H2_superiority_rule:
+  requires_positive_point_estimate: true
+  requires_holm_adjusted_p_below: 0.05
+  requires_bonferroni_simultaneous_98_333_interval_above_zero: true
+  disagreement_rule: use_more_conservative_conclusion
+
+cells: [C0, C1, R0, R1]
+matched_seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+dates:
+  train: {start: 1991-01-01, end: 2013-12-31}
+  validation: {start: 2014-01-01, end: 2018-12-31}
+  evaluation: {start: 2019-01-01, end: 2025-12-31, status: sealed_unopened}

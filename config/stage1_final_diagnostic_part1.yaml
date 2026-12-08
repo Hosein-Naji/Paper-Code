@@ -1,0 +1,135 @@
+schema: stage1_final_diagnostic_part1/v1
+experiment_id: stage1_final_diagnostic_part1_1991_2018
+status: preregistered_part1_validation_diagnostic
+
+governance:
+  canonical_project_root: "C:/Users/User/Desktop/Final 2"
+  train_start: "1991-01-01"
+  train_end: "2013-12-31"
+  validation_start: "2014-01-01"
+  validation_end: "2018-12-31"
+  hard_max_date: "2018-12-31"
+  validation_is_exploratory_and_previously_examined: true
+  prohibit_post_2018_return_or_outcome_reads: true
+  prohibit_rl_import_training_resume_or_evaluation: true
+  random_seed: 20260905
+  deterministic_threads: 1
+
+timing:
+  decision_frequency: weekly
+  signal_rule: completed_information_only
+  execution_rule: first_subsequent_trading_date
+  transaction_cost_bps: 10
+  cash_return: observed_daily_fama_french_risk_free_return
+  return_primitive: daily_simple_return
+  inference_return: daily_log1p_net_return
+
+data:
+  industries: artifacts/four_cell_v2/data/industry_vw_simple_returns.parquet
+  factors: artifacts/four_cell_v2/data/factors_daily.parquet
+  vustx: artifacts/regime_allocator_bakeoff/vustx_daily.parquet
+  acquired_multiasset: artifacts/stage1_final_diagnostic_part1/multiasset_daily.parquet
+  raw_acquisition: artifacts/stage1_final_diagnostic_part1/raw
+  candidate_tickers:
+    VFINX: us_large_cap_equity
+    NAESX: us_small_cap_equity
+    FEMKX: emerging_market_equity
+    VBMFX: us_aggregate_bond
+    VUSTX: us_long_treasury
+    VWEHX: us_high_yield_bond
+    VWESX: us_investment_grade_corporate_bond
+    FSAGX: gold_mining_equity_real_asset_proxy
+  source_endpoint: yahoo_chart_adjusted_close
+  requested_period_end_exclusive: "2019-01-01"
+
+universes:
+  U0: [NoDur, Durbl, Manuf, Enrgy, Chems, BusEq, Telcm, Utils, Shops, Hlth, Money, Other]
+  U1: [NoDur, Durbl, Manuf, Enrgy, Chems, BusEq, Telcm, Utils, Shops, Hlth, Money, Other, VUSTX]
+  U2_predeclared_order: [market_total_return, VUSTX, VWESX, FSAGX, FEMKX]
+  U3_predeclared_maximal_subset_order: [VFINX, NAESX, FEMKX, VBMFX, VUSTX, VWEHX, VWESX, FSAGX]
+  inclusion_gate: observed_adjusted_total_return_history_covers_1991_2018_without_splice
+
+training:
+  folds:
+    - {fit_end: "1998-12-31", assess_start: "1999-01-01", assess_end: "2003-12-31"}
+    - {fit_end: "2003-12-31", assess_start: "2004-01-01", assess_end: "2008-12-31"}
+    - {fit_end: "2008-12-31", assess_start: "2009-01-01", assess_end: "2013-12-31"}
+  restarts: [11, 23, 37, 47, 59]
+  state_counts: [2, 3]
+  default_state_count: 2
+  horizons_weeks: [1, 4, 8]
+  winsor_quantiles: [0.01, 0.99]
+  jump_penalties: [0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0]
+
+feature_ablation:
+  fixed_universe: U1
+  fixed_detector: student_t_hmm
+  fixed_states: 2
+  fixed_horizon_weeks: 1
+  families: [F_R, F_V, F_RV, F_RVM]
+  selection: training_fold_mean_primary_target_loss_then_stability
+
+systems:
+  S1:
+    target: realized_variance_and_covariance
+    detector: student_t_hmm
+    states: 2
+    universes: [U0, U1, U2]
+    features: [F_V, F_RV, F_RVM]
+    mapping: probability_mixture_shrinkage_covariance_to_capped_gmv
+    primary_family: risk_tail
+  S2:
+    target: downside_tail_loss
+    detector: discrete_jump_model
+    states: 2
+    universes: [U1, U2]
+    features: [F_RV]
+    mapping: smooth_probability_risk_budget_to_defensive_asset_or_cash
+    primary_family: risk_tail
+  S3:
+    target: conditional_tail_variance
+    detector: asymmetric_student_t_ms_garch
+    states: 2
+    universes: [U1, U2]
+    features: [F_RV]
+    mapping: regime_conditioned_volatility_target
+    primary_family: risk_tail
+    fail_closed_if_no_validated_implementation: true
+  S4:
+    target: asset_specific_relative_performance
+    detector: per_asset_discrete_jump_model_plus_calibrated_logistic
+    states: 2
+    universes: [U2, U3_feasible]
+    features: [F_RV]
+    mapping: capped_shrunk_rank_tilts_around_equal_weight
+    primary_family: return_risk_adjusted
+
+controls: [C0_pair, C1_CURRENT, C1_FORECAST, C_DIRECT, C1_UNCONDITIONAL, C_ORACLE]
+
+selection:
+  gate_order: [G0_DATA, G1_STATE, G2_SEPARATION, G3_FORECAST, G4_INCREMENT, G5_HEADROOM, G6_TRADABLE]
+  risk_candidate:
+    minimum_relative_cvar_improvement: 0.05
+    minimum_max_drawdown_improvement_pp: 0.01
+    sharpe_noninferiority_margin: -0.10
+  covariance_candidate:
+    minimum_relative_volatility_improvement: 0.05
+    minimum_max_drawdown_improvement_pp: 0.01
+    sharpe_noninferiority_margin: -0.10
+  return_candidate:
+    minimum_sharpe_improvement: 0.10
+    maximum_drawdown_deterioration_pp: 0.02
+  forecast:
+    require_positive_skill_vs_persistence_or_base_rate: true
+    require_nonnegative_skill_vs_direct_raw_feature_forecast: true
+  increment:
+    require_out_of_sample_M_Bz_minus_M_B_positive: true
+    require_M_BXz_minus_M_BX_reported: true
+  maximum_part2_candidates: 2
+
+inference:
+  bootstrap: paired_stationary
+  draws: 5000
+  mean_block_trading_days: 21
+  multiplicity: holm_within_system_metric_family
+
